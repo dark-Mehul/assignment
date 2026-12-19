@@ -38,30 +38,44 @@ A RESTful backend service I built in **Java 17**, **Spring Boot 4.0.1**, **Sprin
 
 ## Getting Started
 
+First, clone the repository:
+
+```bash
+git clone https://github.com/dark-Mehul/assignment.git
+cd assignment
+```
+
 ### Option A — Run Everything with Docker Compose (Recommended)
 
-Prerequisites: **Docker Desktop** (or Docker Engine with Compose v2). No local Java, Maven, or PostgreSQL installation needed.
+**Prerequisites:** Docker Desktop (or Docker Engine with Compose v2). No local Java, Maven, or PostgreSQL installation is required.
 
-```bash
-docker compose up --build -d
-```
-
-This builds the Spring Boot container image, starts **PostgreSQL 16** with `schema.sql` and `seed.sql`, waits until PostgreSQL is healthy, and starts the API on **`http://localhost:8080`**.
-
-To customize ports or credentials, copy `.env.example` to `.env` before running:
-
-```bash
-cp .env.example .env
-```
-
-Useful Docker commands:
-
-```bash
-docker compose logs -f app       # Tail application logs
-docker compose ps                # Check container health status
-docker compose down              # Stop containers (preserves DB volume)
-docker compose down -v           # Stop containers and wipe DB volume
-```
+1. **(Optional) Customize configuration:**
+   ```bash
+   cp .env.example .env
+   ```
+2. **Build and start both PostgreSQL 16 and the API:**
+   ```bash
+   docker compose up --build -d
+   ```
+   Compose automatically:
+   - starts PostgreSQL 16 and runs `src/main/resources/db/schema.sql` and `src/main/resources/db/seed.sql` (5 sample candidates, 10 skills),
+   - waits until PostgreSQL passes its health check,
+   - builds the Spring Boot container image and starts the API on **`http://localhost:8080`**.
+3. **Wait for both services to report `healthy`:**
+   ```bash
+   docker compose ps
+   ```
+4. **Verify it is running:**
+   ```bash
+   curl http://localhost:8080/api/v1/candidates
+   curl http://localhost:8080/api/v1/candidates/skills
+   ```
+5. **View logs or stop:**
+   ```bash
+   docker compose logs -f app       # Tail application logs
+   docker compose down              # Stop containers (keeps database data)
+   docker compose down -v           # Stop containers and reset database to seed data
+   ```
 
 ---
 
@@ -70,26 +84,30 @@ docker compose down -v           # Stop containers and wipe DB volume
 #### Prerequisites
 
 - **Java 17** (`JAVA_HOME` pointing to JDK 17+)
-- **Maven 3.9+**
+  - macOS check: `/usr/libexec/java_home -v 17`
+  - Example: `export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home`
+- **Maven 3.9+** (`mvn -version`)
 - **PostgreSQL 16** (either via Docker or a local installation)
 
 #### 1. Start PostgreSQL
 
-**Using Docker (DB only):**
+**Using Docker (database only):**
 
 ```bash
 docker compose up -d postgres
 ```
 
-**Or using Local PostgreSQL 16:**
+**Or using local PostgreSQL 16 (macOS Homebrew example):**
 
 ```bash
-createdb talentflow
-psql -d talentflow -c "CREATE USER talentflow WITH PASSWORD 'talentflow';"
-psql -d talentflow -c "GRANT ALL PRIVILEGES ON DATABASE talentflow TO talentflow;"
+brew services start postgresql@16
+psql -d postgres -c "CREATE USER talentflow WITH PASSWORD 'talentflow';"
+psql -d postgres -c "CREATE DATABASE talentflow OWNER talentflow;"
 psql -U talentflow -d talentflow -f src/main/resources/db/schema.sql
 psql -U talentflow -d talentflow -f src/main/resources/db/seed.sql
 ```
+
+*(If `psql` is not on your `PATH` on macOS, use `/usr/local/opt/postgresql@16/bin/psql` or `/opt/homebrew/opt/postgresql@16/bin/psql`.)*
 
 #### 2. Run the Application
 
@@ -97,7 +115,7 @@ psql -U talentflow -d talentflow -f src/main/resources/db/seed.sql
 mvn spring-boot:run
 ```
 
-The API starts on `http://localhost:8080`. You can override configuration via environment variables:
+The API starts on **`http://localhost:8080`**. You can override configuration via environment variables:
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -115,7 +133,7 @@ The API starts on `http://localhost:8080`. You can override configuration via en
 mvn test
 ```
 
-The suite covers DTO/URL validation, entity mapping and normalization, JPA Criteria specification building (including wildcard escaping and `ALL`/`ANY` skill subqueries), service business rules, optimistic locking, range validation, sorting allow-list enforcement, and controller HTTP contracts via `MockMvc`.
+No running database is required for `mvn test`. The suite covers DTO/URL validation, entity mapping and normalization, JPA Criteria specification building (including wildcard escaping and `ALL`/`ANY` skill subqueries), service business rules, optimistic locking, range validation, sorting allow-list enforcement, and controller HTTP contracts via `MockMvc` (36 tests total).
 
 #### 4. Build the Container Image Manually
 
@@ -123,6 +141,36 @@ The suite covers DTO/URL validation, entity mapping and normalization, JPA Crite
 docker build -t talentflow-candidate-service .
 docker run -p 8080:8080 -e DB_URL=jdbc:postgresql://host.docker.internal:5432/talentflow talentflow-candidate-service
 ```
+
+---
+
+### Quick Smoke Test
+
+Once the service is running on `http://localhost:8080`:
+
+```bash
+# 1. List seeded candidates
+curl http://localhost:8080/api/v1/candidates
+
+# 2. Filter: Bengaluru, Java AND PostgreSQL, 4-10 years experience
+curl "http://localhost:8080/api/v1/candidates?location=bengaluru&skill=java&skill=postgresql&skillMatchMode=ALL&minExperience=4&maxExperience=10"
+
+# 3. Verify validation error handling (expect HTTP 400)
+curl -i "http://localhost:8080/api/v1/candidates?sortBy=invalidField"
+
+# 4. List available skills
+curl http://localhost:8080/api/v1/candidates/skills
+```
+
+### Troubleshooting
+
+| Issue | Fix |
+| --- | --- |
+| Port `5432` already in use | Stop local Postgres (`brew services stop postgresql@16`) or set `POSTGRES_PORT=5433` in `.env` |
+| Port `8080` already in use | Stop the conflicting process or set `PORT=8081` in `.env` |
+| `Unable to locate a Java Runtime` | Set `JAVA_HOME` to a JDK 17 installation before running `mvn` |
+| Schema validation error on startup | Reset the DB volume with `docker compose down -v && docker compose up --build -d` |
+| Docker `Cannot connect to the Docker daemon` | Start Docker Desktop and wait until it finishes initializing |
 
 ---
 
