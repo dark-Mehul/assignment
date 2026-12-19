@@ -38,25 +38,50 @@ A RESTful backend service I built in **Java 17**, **Spring Boot 4.0.1**, **Sprin
 
 ## Getting Started
 
-### Prerequisites
+### Option A — Run Everything with Docker Compose (Recommended)
+
+Prerequisites: **Docker Desktop** (or Docker Engine with Compose v2). No local Java, Maven, or PostgreSQL installation needed.
+
+```bash
+docker compose up --build -d
+```
+
+This builds the Spring Boot container image, starts **PostgreSQL 16** with `schema.sql` and `seed.sql`, waits until PostgreSQL is healthy, and starts the API on **`http://localhost:8080`**.
+
+To customize ports or credentials, copy `.env.example` to `.env` before running:
+
+```bash
+cp .env.example .env
+```
+
+Useful Docker commands:
+
+```bash
+docker compose logs -f app       # Tail application logs
+docker compose ps                # Check container health status
+docker compose down              # Stop containers (preserves DB volume)
+docker compose down -v           # Stop containers and wipe DB volume
+```
+
+---
+
+### Option B — Run Locally with Java 17, Maven & PostgreSQL 16
+
+#### Prerequisites
 
 - **Java 17** (`JAVA_HOME` pointing to JDK 17+)
 - **Maven 3.9+**
-- **PostgreSQL 16** (either via Docker Compose or a local installation)
+- **PostgreSQL 16** (either via Docker or a local installation)
 
-### 1. Start PostgreSQL
+#### 1. Start PostgreSQL
 
-**Option A — Docker Compose (Recommended):**
+**Using Docker (DB only):**
 
 ```bash
-docker compose up -d
+docker compose up -d postgres
 ```
 
-This starts PostgreSQL 16 on `localhost:5432` and automatically runs:
-- `src/main/resources/db/schema.sql` (tables, constraints, and indexes)
-- `src/main/resources/db/seed.sql` (5 realistic sample candidates and 10 skills)
-
-**Option B — Local PostgreSQL 16:**
+**Or using Local PostgreSQL 16:**
 
 ```bash
 createdb talentflow
@@ -66,7 +91,7 @@ psql -U talentflow -d talentflow -f src/main/resources/db/schema.sql
 psql -U talentflow -d talentflow -f src/main/resources/db/seed.sql
 ```
 
-### 2. Run the Application
+#### 2. Run the Application
 
 ```bash
 mvn spring-boot:run
@@ -84,7 +109,7 @@ The API starts on `http://localhost:8080`. You can override configuration via en
 | `JPA_DDL_AUTO` | `validate` | Hibernate schema strategy |
 | `APP_LOG_LEVEL` | `INFO` | Logging level for `com.talentflow.candidates` |
 
-### 3. Run the Automated Tests
+#### 3. Run the Automated Tests
 
 ```bash
 mvn test
@@ -92,14 +117,7 @@ mvn test
 
 The suite covers DTO/URL validation, entity mapping and normalization, JPA Criteria specification building (including wildcard escaping and `ALL`/`ANY` skill subqueries), service business rules, optimistic locking, range validation, sorting allow-list enforcement, and controller HTTP contracts via `MockMvc`.
 
-### 4. Build a Runnable JAR / Container Image
-
-```bash
-mvn clean package -DskipTests
-java -jar target/candidate-service-1.0.0.jar
-```
-
-Or with Docker:
+#### 4. Build the Container Image Manually
 
 ```bash
 docker build -t talentflow-candidate-service .
@@ -204,6 +222,8 @@ curl -X PATCH http://localhost:8080/api/v1/candidates/<candidate-id> \
 
 ```text
 .
+├── .dockerignore
+├── .env.example
 ├── Dockerfile
 ├── docker-compose.yml
 ├── pom.xml
